@@ -1,6 +1,6 @@
 """
 Export geo-referenced fish-school outline/hole polygons from TRex posture
-tracklets (``*_fschool_posture_id<N>.npz``).
+tracklets (``*_fschool_sem_posture_id<N>.npz``).
 
 Mirrors export_georeferenced_tracklets.py's approach for shark pose
 key-points (undistort + ray-cast onto the same flat/DEM plane trex_to_bambi.py
@@ -27,7 +27,7 @@ python export_georeferenced_fschool.py \
     --poses      ".../frames_w/poses.json" \
     --calib      ".../blue_drone_combined.json" \
     --mask       ".../frames_w/mask_W.png" \
-    --out-dir    ".../fschool_georeferenced_w" \
+    --out-dir    ".../fschool_sem_georeferenced_w" \
     --flat-surface-msl 0.0
 """
 
@@ -159,9 +159,10 @@ def georeference_track(
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--npz-dir", required=True,
-                   help="Folder containing the *_fschool_posture_id<N>.npz tracklets.")
+                   help="Folder containing the *_fschool_sem_posture_id<N>.npz tracklets.")
     p.add_argument("--sequence", required=True,
-                   help="Sequence name; selects <sequence>_fschool_posture_id<N>.npz files.")
+                   help="Sequence name; selects only "
+                        "<sequence>_fschool_sem_posture_id<N>.npz files.")
     p.add_argument("--video", required=True,
                    help="Source video (used only to read the raw frame size for undistortion).")
     p.add_argument("--dem-glb", default=None,
@@ -198,7 +199,7 @@ def main(argv=None) -> None:
 
     files = find_fschool_posture_files(args.npz_dir, args.sequence)
     if not files:
-        print(f"No fschool posture tracklets found for {args.sequence} in {args.npz_dir}")
+        print(f"No fschool_sem posture tracklets found for {args.sequence} in {args.npz_dir}")
         return
 
     print("1. Loading DEM + poses")

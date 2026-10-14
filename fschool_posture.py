@@ -1,5 +1,6 @@
 """
-Parsing helpers for TRex fish-school posture tracklets (``*_fschool_posture_id<N>.npz``).
+Parsing helpers for TRex semantic fish-school posture tracklets
+(``*_fschool_sem_posture_id<N>.npz``).
 
 Unlike the shark tracklets (a fixed 9 pose key-points per frame), a fish-school
 detection's shape is a variable-length outline polygon plus zero or more
@@ -36,8 +37,12 @@ import numpy as np
 
 
 def find_fschool_posture_files(npz_dir: str, seq: str) -> List[str]:
-    """All ``<seq>_fschool_posture_id<N>.npz`` files for a sequence, sorted by id."""
-    files = glob.glob(os.path.join(npz_dir, f"{seq}_fschool_posture_id*.npz"))
+    """All semantic fish-school posture files for a sequence, sorted by id.
+
+    The ``fschool_sem`` marker is required deliberately: older/generic
+    ``*_fschool_posture_*`` exports are not outline inputs for this pipeline.
+    """
+    files = glob.glob(os.path.join(npz_dir, f"{seq}_fschool_sem_posture_id*.npz"))
 
     def _id(path: str) -> int:
         m = re.search(r"_id(\d+)\.npz$", path)
@@ -89,7 +94,7 @@ def iter_frame_shapes(
     offset_key: Optional[str] = "offset",
 ) -> Iterator[Tuple[int, np.ndarray, List[np.ndarray]]]:
     """Yield ``(frame_idx, outline, holes)`` for every frame in a
-    ``*_fschool_posture_id<N>.npz``-shaped dataset, where ``outline`` is an
+    ``*_fschool_sem_posture_id<N>.npz``-shaped dataset, where ``outline`` is an
     ``(L, 2)`` array and ``holes`` is a list of ``(Lh, 2)`` arrays.
 
     The default field names read the raw pixel-space fields. ``outline_points``

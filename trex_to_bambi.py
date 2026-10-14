@@ -243,8 +243,11 @@ class Undistorter:
             self.mtx, self.dist, (w, h), alpha, self.new_size,
             centerPrincipalPoint=center_principal_point,
         )
-        # force_same_fov requires a square frame (see prepare_undistort assertion).
-        if force_same_fov and self.new_size[0] == self.new_size[1]:
+        # Match CalibratedVideoFrameAccessor exactly. BAMBI also equalizes fx/fy
+        # for preserve_aspect_ratio=True; the output canvas need not be square.
+        # Using the unmodified matrix here would shift/scale raw TRex outlines
+        # relative to the rectangular extracted frame and its GeoTIFF.
+        if force_same_fov:
             fxy = max(ncm[0, 0], ncm[1, 1])
             ncm[0, 0] = ncm[1, 1] = fxy
         self.new_camera_matrix = ncm

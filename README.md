@@ -156,6 +156,45 @@ mesh and the camera poses live in incompatible coordinate ranges, no detection c
 projected and the geo-referenced outputs will be empty. (The `detections.txt` step is
 independent of the DEM and always works.)
 
+## Exporting extracted frames as GeoTIFFs
+
+`export_frames_to_geotiffs.py` turns BAMBI's already-undistorted extracted
+frames into individual north-up RGBA GeoTIFFs. It accepts the paths produced by
+`run_shark_pipeline.ipynb` directly; no QGIS filename staging or dense DEM mesh
+is required.
+
+For a sea-surface projection:
+
+```bash
+python export_frames_to_geotiffs.py \
+    --frames-dir /path/to/sequence/frames_w \
+    --dem-json /path/to/sequence/dem/flat_surface_dem.json \
+    --flat-surface-msl 0.0 \
+    --output-dir /path/to/sequence/geotiff_frames_w \
+    --resolution 0.01
+```
+
+The script defaults to `frames_w/poses.json`, uses the mask recorded in that
+file, and reads the output CRS and global origin from `flat_surface_dem.json`.
+Use `--start-frame`, `--end-frame`, and `--step` to export a subset. Existing
+GeoTIFFs are skipped unless `--overwrite` is supplied.
+
+Use `--auto-fixed-size` to give every frame in a sequence the same north-up
+square canvas. The exporter derives the physical size independently for each
+sequence from its mean height above the flat projection surface, vertical FOV,
+and frame aspect ratio. `--fixed-size-padding` adds headroom (5% by default),
+and `--altitude-variation-warning` controls when a min-to-max altitude warning
+is printed (10% of mean height by default). Any individual projected footprint
+that still exceeds the fixed canvas is reported explicitly. Use
+`--fixed-size-m METRES` instead to provide the square size manually. Ground
+resolution remains necessary to convert that physical extent into raster pixels.
+
+For a GLB terrain mesh, omit `--flat-surface-msl` and pass `--dem-glb`. When
+`--dem-glb` is omitted, the exporter looks for a `.glb` beside `--dem-json`
+with the same basename. The per-frame four-corner homography is exact on a flat
+surface and an approximation when terrain height varies substantially within a
+single image footprint.
+
 ## Visualizing the results
 
 `visualize_trex_video_and_map.py` is a companion tool for checking a run end to end. It

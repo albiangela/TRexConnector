@@ -25,7 +25,7 @@ Expects --data-root laid out like this repo's test-data/pink/ folder:
 
 Fish-school outline/hole ("segmentation") geo-referencing follows the exact same
 pattern via export_georeferenced_fschool.py, but isn't included in this particular
-example since this test dataset has no *_fschool_posture_id<N>.npz tracklets - point
+example since this test dataset has no *_fschool_sem_posture_id<N>.npz tracklets - point
 it at --npz-dir/--sequence for a dataset that has them and it works the same way.
 
 Two Python environments: generate_flat_surface_dem.py/extract_video_frames.py (from

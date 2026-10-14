@@ -622,7 +622,7 @@ def load_drone_positions(poses_path: str, dem_json_path: str
 def load_fschool_pixel(fschool_dir: str, video_stem: str, max_points: int
                        ) -> Tuple[Dict[int, List[dict]], int]:
     """Load raw pixel-space fish-school outline/hole polygons for every
-    ``<video_stem>_fschool_posture_id<N>.npz`` in ``fschool_dir``, decimated
+    ``<video_stem>_fschool_sem_posture_id<N>.npz`` in ``fschool_dir``, decimated
     to at most ``max_points`` per polygon (raw contours run into the
     thousands of points/frame - see fschool_posture.decimate_polygon).
     Points are absolute raw-video pixel coordinates (the per-frame ``offset``
@@ -892,11 +892,11 @@ def parse_args():
                         "when using --pixel-tracks-csv; inferred from the NPZ files when using "
                         "--tracking-dir.")
     p.add_argument("--fschool-dir", default=None,
-                   help="Directory holding the raw *_fschool_posture_id<N>.npz tracklets "
+                   help="Directory holding the raw *_fschool_sem_posture_id<N>.npz tracklets "
                         "(outline/hole polygons, pixel space). Defaults to --tracking-dir if "
                         "that's given. Drawn alongside the shark boxes/key-points.")
     p.add_argument("--fschool-geor-dir", default=None,
-                   help="Directory holding the geo-referenced *_fschool_posture_id<N>.npz "
+                   help="Directory holding the geo-referenced *_fschool_sem_posture_id<N>.npz "
                         "tracklets from export_georeferenced_fschool.py (world x/y). When given, "
                         "the fish-school outline/holes are also drawn on the map panel.")
     p.add_argument("--fschool-max-points", type=int, default=150,
