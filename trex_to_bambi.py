@@ -117,7 +117,11 @@ def read_npz_tracklets(npz_dir: str, track_id_offset: int = 0) -> Tuple[List[Det
 
         frames = np.asarray(data["frame"]).astype(int)
         conf = np.nan_to_num(np.asarray(data["detection_p"], dtype=float), nan=0.0)
-        cls = np.nan_to_num(np.asarray(data["detection_class"], dtype=float), nan=0.0).astype(int)
+        # newer TRex exports omit detection_class (single class: shark) -> class 0
+        if "detection_class" in data:
+            cls = np.nan_to_num(np.asarray(data["detection_class"], dtype=float), nan=0.0).astype(int)
+        else:
+            cls = np.zeros(len(frames), dtype=int)
 
         pidx = _pose_keys(data)
         if not pidx:

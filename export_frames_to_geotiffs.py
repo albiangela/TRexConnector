@@ -13,7 +13,9 @@ For every pose, the four boundaries of its undistorted image are ray-cast onto
 the same projection surface used by ``trex_to_bambi.py``. The resulting
 quadrilateral is warped onto a north-up, fixed-resolution raster and written as
 an RGBA GeoTIFF. The alpha band preserves the undistortion mask without
-treating legitimate black image pixels as nodata.
+treating legitimate black image pixels as nodata. With ``--grayscale`` a single
+gray band is written instead, and the undistortion mask is kept as a 1-bit
+internal TIFF mask (about 4x smaller; suited to PIV tools such as PIVlab).
 
 For the shark pipeline, pass ``--flat-surface-msl 0.0``. This creates the same
 large sea-level projection plane as ``trex_to_bambi.py`` and avoids clipping at
@@ -47,7 +49,7 @@ import cv2
 import numpy as np
 import rasterio
 from rasterio.crs import CRS
-from rasterio.enums import ColorInterp
+from rasterio.enums import ColorInterp, MaskFlags
 from rasterio.transform import Affine, from_origin
 
 cv2.setNumThreads(int(os.environ.get("OPENCV_NUM_THREADS", "4")))
@@ -446,8 +448,9 @@ def write_geotiff(
     compression: Optional[str],
     frame_index: int,
     source_image: Path,
+    grayscale: bool = False,
 ) -> None:
-    """Atomically write and fully validate an RGBA GeoTIFF.
+    """Atomically write and fully validate an RGBA (or gray + mask) GeoTIFF.
 
     The GeoTIFF is built and validated in the local temporary directory, because
     GDAL's tiled, seek-heavy writes are very slow on removable exFAT drives. The
@@ -456,11 +459,12 @@ def write_geotiff(
     validation leaves an existing output untouched and removes only temporary files.
     """
     height, width = rgba.shape[:2]
+    band_count = 1 if grayscale else 4
     profile = {
         "driver": "GTiff",
         "height": height,
         "width": width,
-        "count": 4,
+        "count": band_count,
         "dtype": rgba.dtype,
         "crs": crs,
         "transform": transform,
@@ -468,6 +472,8 @@ def write_geotiff(
     }
     if compression:
         profile["compress"] = compression
+        # Lossless horizontal differencing roughly halves the size of aerial imagery.
+        profile["predictor"] = 2
     if width >= 256 and height >= 256:
         profile.update(tiled=True, blockxsize=256, blockysize=256)
 
@@ -486,18 +492,26 @@ def write_geotiff(
     temporary_path = Path(temporary.name)
     temporary.close()
     try:
-        with rasterio.open(local_path, "w", **profile) as dataset:
-            dataset.write(np.moveaxis(rgba, -1, 0))
-            dataset.colorinterp = (
-                ColorInterp.red,
-                ColorInterp.green,
-                ColorInterp.blue,
-                ColorInterp.alpha,
-            )
-            dataset.update_tags(
-                frame_index=str(frame_index),
-                source_image=str(source_image),
-            )
+        with rasterio.Env(GDAL_TIFF_INTERNAL_MASK=True):
+            with rasterio.open(local_path, "w", **profile) as dataset:
+                if grayscale:
+                    dataset.write(cv2.cvtColor(rgba[..., :3], cv2.COLOR_RGB2GRAY), 1)
+                    # The alpha band becomes a 1-bit internal mask, which readers that
+                    # ignore masks (e.g. MATLAB imread) skip, seeing a plain gray image.
+                    dataset.write_mask(rgba[..., 3])
+                    dataset.colorinterp = (ColorInterp.gray,)
+                else:
+                    dataset.write(np.moveaxis(rgba, -1, 0))
+                    dataset.colorinterp = (
+                        ColorInterp.red,
+                        ColorInterp.green,
+                        ColorInterp.blue,
+                        ColorInterp.alpha,
+                    )
+                dataset.update_tags(
+                    frame_index=str(frame_index),
+                    source_image=str(source_image),
+                )
 
         validation_error = validate_geotiff(
             local_path,
@@ -505,6 +519,7 @@ def write_geotiff(
             expected_shape=(height, width),
             expected_crs=crs,
             expected_transform=transform,
+            expected_band_count=band_count,
         )
         if validation_error is not None:
             raise RuntimeError(
@@ -532,20 +547,25 @@ def validate_geotiff(
     expected_shape: Optional[Tuple[int, int]] = None,
     expected_crs: Optional[CRS] = None,
     expected_transform: Optional[Affine] = None,
+    expected_band_count: int = 4,
 ) -> Optional[str]:
     """Return ``None`` for a complete, decodable GeoTIFF or an error message.
 
     Opening a TIFF is insufficient: damaged LZW tiles can coexist with a valid
     header. GDAL checksums force every compressed tile in every band to be
-    decoded while avoiding a full-frame array allocation.
+    decoded while avoiding a full-frame array allocation. A band count other than
+    ``expected_band_count`` (RGBA vs. gray) also counts as invalid, so switching
+    ``--grayscale`` regenerates outputs written in the other layout.
     """
     try:
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
             with rasterio.open(path, "r") as dataset:
                 if dataset.driver != "GTiff":
                     return f"unexpected driver {dataset.driver!r}"
-                if dataset.count != 4:
-                    return f"expected 4 bands, found {dataset.count}"
+                if dataset.count != expected_band_count:
+                    return f"expected {expected_band_count} bands, found {dataset.count}"
+                if expected_band_count == 1 and MaskFlags.per_dataset not in dataset.mask_flag_enums[0]:
+                    return "missing internal mask"
                 if dataset.width <= 0 or dataset.height <= 0:
                     return f"invalid raster size {dataset.width}x{dataset.height}"
                 if expected_shape is not None and dataset.shape != expected_shape:
@@ -568,6 +588,9 @@ def validate_geotiff(
                     checksum = dataset.checksum(band)
                     if checksum < 0:
                         return f"band {band} could not be fully decoded"
+                if expected_band_count == 1:
+                    # Checksums don't cover the internal mask; decode it explicitly.
+                    dataset.read_masks(1)
     except Exception as error:
         return f"{type(error).__name__}: {error}"
     return None
@@ -672,7 +695,11 @@ def parse_args(argv=None):
     )
     parser.add_argument(
         "--compression", choices=("lzw", "deflate", "none"), default="lzw",
-        help="GeoTIFF compression (default: lzw).",
+        help="Lossless GeoTIFF compression, with a horizontal predictor (default: lzw).",
+    )
+    parser.add_argument(
+        "--grayscale", action="store_true",
+        help="Write one gray band plus a 1-bit internal mask instead of RGBA.",
     )
     parser.add_argument(
         "--max-dimension", type=int, default=10000,
@@ -840,6 +867,7 @@ def main(argv=None) -> int:
             if args.validate_existing:
                 validation_error = validate_geotiff(
                     output_path, expected_frame_index=frame_index,
+                    expected_band_count=1 if args.grayscale else 4,
                 )
             if validation_error is None:
                 existing += 1
@@ -934,6 +962,7 @@ def main(argv=None) -> int:
             compression,
             frame_index,
             source_path,
+            grayscale=args.grayscale,
         )
         exported += 1
         if repairing:
